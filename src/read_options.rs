@@ -54,7 +54,9 @@ impl ReadStats {
         *self.point_responses.lock().unwrap()
     }
 
-    pub(crate) fn record_response(&self, response: &dyn Any) {
+    /// Record a completed Get/BatchGet/BufferBatchGet response from an in-process transport.
+    /// Region errors are excluded exactly as on the network dispatch path.
+    pub fn record_response(&self, response: &dyn Any) {
         let mut stats = self.point_responses.lock().unwrap();
         if let Some(r) = response.downcast_ref::<kvrpcpb::GetResponse>() {
             if r.region_error.is_some() {

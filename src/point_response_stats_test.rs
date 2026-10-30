@@ -141,3 +141,25 @@ fn port_74dc8d6e87_backend_scan_bytes() {
     );
     assert_eq!(overflow.total_bytes, -1);
 }
+
+#[test]
+fn port_74dc8d6e87_get_and_buffer_transport_scan_bytes() {
+    let stats = ReadStats::default();
+    let details = || kvrpcpb::ExecDetailsV2 {
+        scan_detail_v2: Some(kvrpcpb::ScanDetailV2 {
+            total_versions_size: 123,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    stats.record_response(&kvrpcpb::GetResponse {
+        exec_details_v2: Some(details()),
+        ..Default::default()
+    });
+    stats.record_response(&kvrpcpb::BufferBatchGetResponse {
+        exec_details_v2: Some(details()),
+        ..Default::default()
+    });
+    assert_eq!(stats.point_response_stats().total_bytes, 246);
+    assert!(stats.point_response_stats().scan_detail_complete());
+}
