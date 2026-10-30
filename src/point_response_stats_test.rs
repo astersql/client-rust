@@ -139,7 +139,7 @@ fn port_74dc8d6e87_backend_scan_bytes() {
         }),
         0,
     );
-    assert_eq!(overflow.total_bytes, -1);
+    assert!(!overflow.is_valid());
 }
 
 #[test]
@@ -162,4 +162,23 @@ fn port_74dc8d6e87_get_and_buffer_transport_scan_bytes() {
     });
     assert_eq!(stats.point_response_stats().total_bytes, 246);
     assert!(stats.point_response_stats().scan_detail_complete());
+}
+
+#[test]
+fn port_74dc8d6e87_invalid_total_cannot_be_cancelled_by_another_response() {
+    let stats = ReadStats::default();
+    for total in [u64::MAX, 1] {
+        stats.record_response(&kvrpcpb::GetResponse {
+            exec_details_v2: Some(kvrpcpb::ExecDetailsV2 {
+                scan_detail_v2: Some(kvrpcpb::ScanDetailV2 {
+                    total_versions_size: total,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    }
+    assert!(!stats.point_response_stats().is_valid());
+    assert!(!stats.point_response_stats().payload_complete());
 }

@@ -182,7 +182,7 @@ pub struct PointResponseStats {
 }
 impl PointResponseStats {
     pub fn is_valid(&self) -> bool {
-        !self.invalid
+        !self.invalid && self.total_bytes >= 0
     }
     pub fn payload_complete(&self) -> bool {
         self.is_valid() && self.seen_response
