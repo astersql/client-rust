@@ -112,3 +112,32 @@ fn point_response_payload_and_coverage_match_go() {
     assert!(!invalid.is_valid());
     assert_eq!(invalid.payload_bytes, before);
 }
+
+#[test]
+fn port_74dc8d6e87_backend_scan_bytes() {
+    let stats = ReadStats::default();
+    for bytes in [123, 77] {
+        stats.record_response(&kvrpcpb::BatchGetResponse {
+            exec_details_v2: Some(kvrpcpb::ExecDetailsV2 {
+                scan_detail_v2: Some(kvrpcpb::ScanDetailV2 {
+                    total_versions_size: bytes,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    }
+    let snapshot = stats.point_response_stats();
+    assert!(snapshot.payload_complete() && snapshot.scan_detail_complete());
+    assert_eq!(snapshot.total_bytes, 200);
+    let mut overflow = PointResponseStats::default();
+    overflow.record_response(
+        Some(&kvrpcpb::ScanDetailV2 {
+            total_versions_size: u64::MAX,
+            ..Default::default()
+        }),
+        0,
+    );
+    assert_eq!(overflow.total_bytes, -1);
+}

@@ -172,6 +172,7 @@ pub struct PointResponseStats {
     pub total_keys: i64,
     pub processed_keys: i64,
     pub processed_bytes: i64,
+    pub total_bytes: i64,
     pub payload_bytes: u64,
     seen_response: bool,
     missing_scan_detail: bool,
@@ -201,6 +202,7 @@ impl PointResponseStats {
             delta.total_keys = d.total_versions as i64;
             delta.processed_keys = d.processed_versions as i64;
             delta.processed_bytes = d.processed_versions_size as i64;
+            delta.total_bytes = d.total_versions_size as i64;
         }
         self.merge(delta);
     }
@@ -212,6 +214,7 @@ impl PointResponseStats {
         self.total_keys = self.total_keys.wrapping_add(other.total_keys);
         self.processed_keys = self.processed_keys.wrapping_add(other.processed_keys);
         self.processed_bytes = self.processed_bytes.wrapping_add(other.processed_bytes);
+        self.total_bytes = self.total_bytes.wrapping_add(other.total_bytes);
         self.payload_bytes = self.payload_bytes.wrapping_add(other.payload_bytes);
         self.seen_response |= other.seen_response;
         self.missing_scan_detail |= other.missing_scan_detail;
