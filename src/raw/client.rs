@@ -1,3 +1,4 @@
+// Copyright 2026 AsterSQL.
 // Copyright 2019 TiKV Project Authors. Licensed under Apache-2.0.
 use core::ops::Range;
 
@@ -109,15 +110,9 @@ impl Client<PdRpcClient> {
     ) -> Result<Self> {
         let enable_codec = config.keyspace.is_some();
         let pd_endpoints: Vec<String> = pd_endpoints.into_iter().map(Into::into).collect();
-        let rpc =
-            Arc::new(PdRpcClient::connect(&pd_endpoints, config.clone(), enable_codec).await?);
-        let keyspace = match config.keyspace {
-            Some(name) => {
-                let keyspace = rpc.load_keyspace(&name).await?;
-                Keyspace::Enable {
-                    keyspace_id: keyspace.id,
-                }
-            }
+        let rpc = Arc::new(PdRpcClient::connect(&pd_endpoints, config, enable_codec).await?);
+        let keyspace = match rpc.keyspace_id() {
+            Some(keyspace_id) => Keyspace::Enable { keyspace_id },
             None => Keyspace::Disable,
         };
         Ok(Client {

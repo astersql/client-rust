@@ -124,14 +124,9 @@ impl Client {
     ) -> Result<Client> {
         debug!("creating new transactional client");
         let pd_endpoints: Vec<String> = pd_endpoints.into_iter().map(Into::into).collect();
-        let pd = Arc::new(PdRpcClient::connect(&pd_endpoints, config.clone(), true).await?);
-        let keyspace = match config.keyspace {
-            Some(name) => {
-                let keyspace = pd.load_keyspace(&name).await?;
-                Keyspace::Enable {
-                    keyspace_id: keyspace.id,
-                }
-            }
+        let pd = Arc::new(PdRpcClient::connect(&pd_endpoints, config, true).await?);
+        let keyspace = match pd.keyspace_id() {
+            Some(keyspace_id) => Keyspace::Enable { keyspace_id },
             None => Keyspace::Disable,
         };
         Ok(Client { pd, keyspace })

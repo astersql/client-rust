@@ -5,6 +5,7 @@ use std::any::Any;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use tonic::metadata::{Ascii, MetadataValue};
 use tonic::transport::Channel;
 use tonic::IntoRequest;
 
@@ -20,6 +21,7 @@ pub trait Request: Any + Sync + Send + 'static {
         &self,
         client: &TikvClient<Channel>,
         timeout: Duration,
+        keyspace_metadata: Option<&MetadataValue<Ascii>>,
     ) -> Result<Box<dyn Any>>;
     fn label(&self) -> &'static str;
     fn as_any(&self) -> &dyn Any;
@@ -37,9 +39,14 @@ macro_rules! impl_request {
                 &self,
                 client: &TikvClient<Channel>,
                 timeout: Duration,
+                keyspace_metadata: Option<&MetadataValue<Ascii>>,
             ) -> Result<Box<dyn Any>> {
                 let mut req = self.clone().into_request();
                 req.set_timeout(timeout);
+                if let Some(metadata) = keyspace_metadata {
+                    req.metadata_mut()
+                        .insert("tikv-keyspace-id", metadata.clone());
+                }
                 client
                     .clone()
                     .$fun(req)

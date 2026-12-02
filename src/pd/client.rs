@@ -1,3 +1,4 @@
+// Copyright 2026 AsterSQL.
 // Copyright 2018 TiKV Project Authors. Licensed under Apache-2.0.
 
 use std::collections::HashMap;
@@ -291,7 +292,7 @@ impl PdRpcClient<TikvConnect, Cluster> {
         config: Config,
         enable_codec: bool,
     ) -> Result<PdRpcClient> {
-        PdRpcClient::new(
+        let mut client = PdRpcClient::new(
             config.clone(),
             |security_mgr| {
                 TikvConnect::new(
@@ -303,7 +304,16 @@ impl PdRpcClient<TikvConnect, Cluster> {
             |security_mgr| RetryClient::connect(pd_endpoints, security_mgr, config.timeout),
             enable_codec,
         )
-        .await
+        .await?;
+        if let Some(name) = config.keyspace.as_deref() {
+            let keyspace = client.load_keyspace(name).await?;
+            client.kv_connect.keyspace_id = Some(keyspace.id);
+        }
+        Ok(client)
+    }
+
+    pub(crate) fn keyspace_id(&self) -> Option<u32> {
+        self.kv_connect.keyspace_id
     }
 }
 
@@ -592,3 +602,7 @@ pub mod test {
         assert_eq!(ranges3.0, vec![make_key_range(k5, k6)]);
     }
 }
+
+#[cfg(test)]
+#[path = "client_keyspace_metadata_test.rs"]
+mod client_keyspace_metadata_test;

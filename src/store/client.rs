@@ -8,6 +8,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use derive_new::new;
 use tonic::codec::CompressionEncoding;
+use tonic::metadata::{Ascii, MetadataValue};
 use tonic::transport::Channel;
 
 use super::Request;
@@ -28,6 +29,8 @@ pub struct TikvConnect {
     security_mgr: Arc<SecurityManager>,
     timeout: Duration,
     grpc_max_decoding_message_size: usize,
+    #[new(default)]
+    pub(crate) keyspace_id: Option<u32>,
 }
 
 #[async_trait]
@@ -42,7 +45,14 @@ impl KvConnect for TikvConnect {
                     .accept_compressed(CompressionEncoding::Gzip)
             })
             .await
-            .map(|c| KvRpcClient::new(c, self.timeout))
+            .map(|rpc_client| KvRpcClient {
+                rpc_client,
+                timeout: self.timeout,
+                keyspace_metadata: self
+                    .keyspace_id
+                    .filter(|&id| id != u32::MAX)
+                    .map(|id| id.to_string().parse().expect("decimal keyspace ID")),
+            })
     }
 }
 
@@ -60,10 +70,11 @@ pub trait KvClient {
 
 /// This client handles requests for a single TiKV node. It converts the data
 /// types and abstractions of the client program into the grpc data types.
-#[derive(new, Clone)]
+#[derive(Clone)]
 pub struct KvRpcClient {
     rpc_client: TikvClient<Channel>,
     timeout: Duration,
+    keyspace_metadata: Option<MetadataValue<Ascii>>,
 }
 
 #[async_trait]
@@ -88,7 +99,9 @@ impl KvClient for KvRpcClient {
             if !delay.is_zero() {
                 tokio::time::sleep(delay).await;
             }
-            request.dispatch(&self.rpc_client, timeout).await
+            request
+                .dispatch(&self.rpc_client, timeout, self.keyspace_metadata.as_ref())
+                .await
         })
         .await
         .unwrap_or_else(|_| {

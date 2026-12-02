@@ -1,3 +1,4 @@
+// Copyright 2026 AsterSQL.
 // Copyright 2019 TiKV Project Authors. Licensed under Apache-2.0.
 
 use async_trait::async_trait;
@@ -95,6 +96,7 @@ mod test {
     use std::time::Duration;
 
     use async_trait::async_trait;
+    use tonic::metadata::{Ascii, MetadataValue};
     use tonic::transport::Channel;
 
     use super::*;
@@ -140,7 +142,12 @@ mod test {
 
         #[async_trait]
         impl Request for MockKvRequest {
-            async fn dispatch(&self, _: &TikvClient<Channel>, _: Duration) -> Result<Box<dyn Any>> {
+            async fn dispatch(
+                &self,
+                _: &TikvClient<Channel>,
+                _: Duration,
+                _: Option<&MetadataValue<Ascii>>,
+            ) -> Result<Box<dyn Any>> {
                 Ok(Box::new(MockRpcResponse {}))
             }
 
@@ -340,7 +347,12 @@ mod test {
 
         #[async_trait]
         impl Request for MockKvRequest {
-            async fn dispatch(&self, _: &TikvClient<Channel>, _: Duration) -> Result<Box<dyn Any>> {
+            async fn dispatch(
+                &self,
+                _: &TikvClient<Channel>,
+                _: Duration,
+                _: Option<&MetadataValue<Ascii>>,
+            ) -> Result<Box<dyn Any>> {
                 Ok(Box::new(MockOkResponse))
             }
 
@@ -621,7 +633,12 @@ mod test {
 
         #[async_trait]
         impl Request for MockKvRequest {
-            async fn dispatch(&self, _: &TikvClient<Channel>, _: Duration) -> Result<Box<dyn Any>> {
+            async fn dispatch(
+                &self,
+                _: &TikvClient<Channel>,
+                _: Duration,
+                _: Option<&MetadataValue<Ascii>>,
+            ) -> Result<Box<dyn Any>> {
                 Ok(Box::new(MockOkResponse))
             }
 

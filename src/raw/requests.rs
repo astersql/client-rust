@@ -1,3 +1,4 @@
+// Copyright 2026 AsterSQL.
 // Copyright 2019 TiKV Project Authors. Licensed under Apache-2.0.
 
 use super::RawRpcRequest;
@@ -40,6 +41,7 @@ use std::any::Any;
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
+use tonic::metadata::{Ascii, MetadataValue};
 use tonic::transport::Channel;
 
 const RAW_KV_REQUEST_BATCH_SIZE: u64 = 16 * 1024; // 16 KB
@@ -525,8 +527,11 @@ impl Request for RawCoprocessorRequest {
         &self,
         client: &TikvClient<Channel>,
         timeout: Duration,
+        keyspace_metadata: Option<&MetadataValue<Ascii>>,
     ) -> Result<Box<dyn Any>> {
-        self.inner.dispatch(client, timeout).await
+        self.inner
+            .dispatch(client, timeout, keyspace_metadata)
+            .await
     }
 
     fn label(&self) -> &'static str {
