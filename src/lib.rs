@@ -106,6 +106,7 @@ mod compat;
 mod config;
 mod kv;
 mod pd;
+pub use pd::store_cache_refresh::StoreCacheStatus;
 pub mod proto;
 mod region;
 mod region_cache;

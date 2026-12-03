@@ -1,3 +1,4 @@
+// Copyright 2026 AsterSQL.
 // Copyright 2021 TiKV Project Authors. Licensed under Apache-2.0.
 
 use std::collections::BTreeMap;
@@ -21,6 +22,10 @@ use crate::region::RegionWithLeader;
 use crate::region::StoreId;
 use crate::Key;
 use crate::Result;
+
+#[path = "region_cache_refresh.rs"]
+mod refresh;
+pub(crate) use refresh::{RangeStatus, RegionStatus};
 
 const MAX_RETRY_WAITING_CONCURRENT_REQUEST: usize = 4;
 
@@ -49,6 +54,63 @@ impl RegionCacheMap {
             id_to_ver_id: HashMap::new(),
             on_my_way_id: HashMap::new(),
         }
+    }
+}
+
+impl RegionCacheMap {
+    fn insert(&mut self, region: RegionWithLeader, from_scan: bool) {
+        let end_key = region.end_key();
+        let mut to_be_removed: HashSet<RegionVerId> = HashSet::new();
+
+        if let Some(ver_id) = self.id_to_ver_id.get(&region.id()) {
+            if ver_id != &region.ver_id() {
+                to_be_removed.insert(ver_id.clone());
+            }
+        }
+
+        let mut search_range = {
+            if end_key.is_empty() {
+                self.key_to_ver_id.range::<Key, _>(..)
+            } else {
+                self.key_to_ver_id.range::<Key, _>(..end_key)
+            }
+        };
+        while let Some((_, ver_id_in_cache)) = search_range.next_back() {
+            let region_in_cache = self.ver_id_to_region.get(ver_id_in_cache).unwrap();
+
+            if region_in_cache.region.end_key.is_empty()
+                || region_in_cache.region.end_key > region.region.start_key
+            {
+                to_be_removed.insert(ver_id_in_cache.clone());
+            } else {
+                break;
+            }
+        }
+
+        if from_scan {
+            let incoming = region.ver_id();
+            if self
+                .ver_id_to_region
+                .get(&incoming)
+                .and_then(|region| region.leader.as_ref())
+                .is_some()
+                || to_be_removed.iter().any(|cached| {
+                    cached.ver > incoming.ver
+                        || (cached.id == incoming.id && cached.conf_ver > incoming.conf_ver)
+                })
+            {
+                return;
+            }
+        }
+        for ver_id in to_be_removed {
+            let region_to_remove = self.ver_id_to_region.remove(&ver_id).unwrap();
+            self.key_to_ver_id.remove(&region_to_remove.start_key());
+            self.id_to_ver_id.remove(&region_to_remove.id());
+        }
+        self.key_to_ver_id
+            .insert(region.start_key(), region.ver_id());
+        self.id_to_ver_id.insert(region.id(), region.ver_id());
+        self.ver_id_to_region.insert(region.ver_id(), region);
     }
 }
 
@@ -170,42 +232,7 @@ impl<C: RetryClientTrait> RegionCache<C> {
         // FIXME: will it be the performance bottleneck?
         let mut cache = self.region_cache.write().await;
 
-        let end_key = region.end_key();
-        let mut to_be_removed: HashSet<RegionVerId> = HashSet::new();
-
-        if let Some(ver_id) = cache.id_to_ver_id.get(&region.id()) {
-            if ver_id != &region.ver_id() {
-                to_be_removed.insert(ver_id.clone());
-            }
-        }
-
-        let mut search_range = {
-            if end_key.is_empty() {
-                cache.key_to_ver_id.range::<Key, _>(..)
-            } else {
-                cache.key_to_ver_id.range::<Key, _>(..end_key)
-            }
-        };
-        while let Some((_, ver_id_in_cache)) = search_range.next_back() {
-            let region_in_cache = cache.ver_id_to_region.get(ver_id_in_cache).unwrap();
-
-            if region_in_cache.region.end_key > region.region.start_key {
-                to_be_removed.insert(ver_id_in_cache.clone());
-            } else {
-                break;
-            }
-        }
-
-        for ver_id in to_be_removed {
-            let region_to_remove = cache.ver_id_to_region.remove(&ver_id).unwrap();
-            cache.key_to_ver_id.remove(&region_to_remove.start_key());
-            cache.id_to_ver_id.remove(&region_to_remove.id());
-        }
-        cache
-            .key_to_ver_id
-            .insert(region.start_key(), region.ver_id());
-        cache.id_to_ver_id.insert(region.id(), region.ver_id());
-        cache.ver_id_to_region.insert(region.ver_id(), region);
+        cache.insert(region, false);
     }
 
     pub async fn update_leader(

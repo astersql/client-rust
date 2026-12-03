@@ -1,5 +1,6 @@
 // Copyright 2026 AsterSQL.
 mod client;
+pub(crate) use client::store_cache_refresh;
 mod cluster;
 mod retry;
 mod timestamp;

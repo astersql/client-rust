@@ -210,6 +210,9 @@ pub trait PdClient: Send + Sync + 'static {
     async fn invalidate_store_cache(&self, store_id: StoreId);
 }
 
+#[path = "store_cache_refresh.rs"]
+pub(crate) mod store_cache_refresh;
+
 /// This client converts requests for the logical TiKV cluster into requests
 /// for a single TiKV store using PD and internal logic.
 pub struct PdRpcClient<KvC: KvConnect + Send + Sync + 'static = TikvConnect, Cl = Cluster> {
@@ -218,6 +221,7 @@ pub struct PdRpcClient<KvC: KvConnect + Send + Sync + 'static = TikvConnect, Cl 
     kv_client_cache: Arc<RwLock<HashMap<String, KvC::KvClient>>>,
     enable_codec: bool,
     region_cache: RegionCache<RetryClient<Cl>>,
+    pub(crate) store_cache_refresh: store_cache_refresh::StoreCacheRefresh,
 }
 
 #[async_trait]
@@ -287,6 +291,10 @@ impl<KvC: KvConnect + Send + Sync + 'static> PdClient for PdRpcClient<KvC> {
 }
 
 impl PdRpcClient<TikvConnect, Cluster> {
+    pub(crate) async fn cluster_id(&self) -> u64 {
+        self.pd.cluster_id().await
+    }
+
     pub async fn connect(
         pd_endpoints: &[String],
         config: Config,
@@ -356,6 +364,7 @@ impl<KvC: KvConnect + Send + Sync + 'static, Cl> PdRpcClient<KvC, Cl> {
             kv_connect: kv_connect(security_mgr),
             enable_codec,
             region_cache: RegionCache::new(pd),
+            store_cache_refresh: Default::default(),
         })
     }
 

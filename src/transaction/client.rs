@@ -70,6 +70,37 @@ impl Clone for Client {
 }
 
 impl Client {
+    /// Return the cluster identifier already learned from PD.
+    pub async fn cluster_id(&self) -> u64 {
+        self.pd.cluster_id().await
+    }
+
+    /// Count local cached working-leader routes and unresolved refreshes for a TiKV store.
+    pub async fn store_cache_status(&self, store: u64) -> crate::StoreCacheStatus {
+        self.pd
+            .store_cache_refresh
+            .status(self.pd.as_ref(), self.keyspace, store)
+            .await
+    }
+
+    /// Start or reuse a background refresh; return the startup snapshot immediately.
+    pub async fn start_store_cache_refresh(&self, store: u64) -> crate::StoreCacheStatus {
+        self.pd
+            .store_cache_refresh
+            .start(&self.pd, self.keyspace, store)
+            .await
+    }
+
+    /// Clear idle refresh state, or return an error if the store is still refreshing.
+    pub async fn reset_store_cache_refresh(&self, store: u64) -> Result<()> {
+        self.pd.store_cache_refresh.reset(store).await
+    }
+
+    /// Stop accepting refreshes and cancel this shared client's outstanding work.
+    pub async fn stop_store_cache_refreshes(&self) {
+        self.pd.store_cache_refresh.stop().await;
+    }
+
     /// Returns the numeric ID resolved for a named API-v2 keyspace.
     ///
     /// API-v1 and API-v2-no-prefix clients do not belong to a named keyspace

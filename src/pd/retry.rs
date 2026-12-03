@@ -124,6 +124,36 @@ macro_rules! retry {
 }
 
 impl RetryClient<Cluster> {
+    pub(crate) async fn cluster_id(&self) -> u64 {
+        self.cluster.read().await.0.cluster_id()
+    }
+
+    pub(crate) async fn scan_refresh_range(
+        &self,
+        range: pdpb::KeyRange,
+        limit: i32,
+    ) -> Result<Vec<RegionWithLeader>> {
+        retry_mut!(self, "batch_scan_regions", |cluster| async {
+            cluster
+                .scan_refresh_range(range.clone(), limit, self.timeout)
+                .await
+                .map(|regions| {
+                    regions
+                        .into_iter()
+                        .filter_map(|entry| {
+                            let region = entry
+                                .region
+                                .filter(|region| region.region_epoch.is_some())?;
+                            let leader = entry
+                                .leader
+                                .filter(|peer| peer.id != 0 && peer.store_id != 0);
+                            Some(RegionWithLeader::new(region, leader))
+                        })
+                        .collect()
+                })
+        })
+    }
+
     pub async fn get_members(&self) -> Result<pdpb::GetMembersResponse> {
         retry_mut!(self, "get_members", |cluster| async {
             cluster.get_members(self.timeout).await

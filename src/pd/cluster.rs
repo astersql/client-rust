@@ -44,6 +44,10 @@ macro_rules! pd_request {
 
 // These methods make a single attempt to make a request.
 impl Cluster {
+    pub(crate) fn cluster_id(&self) -> u64 {
+        self.id
+    }
+
     pub async fn get_members(&mut self, timeout: Duration) -> Result<pdpb::GetMembersResponse> {
         pd_request!(self.id, pdpb::GetMembersRequest)
             .send(&mut self.client, timeout)
@@ -68,6 +72,19 @@ impl Cluster {
         let mut req = pd_request!(self.id, pdpb::GetRegionByIdRequest);
         req.region_id = id;
         req.send(&mut self.client, timeout).await
+    }
+
+    pub async fn scan_refresh_range(
+        &mut self,
+        range: pdpb::KeyRange,
+        limit: i32,
+        timeout: Duration,
+    ) -> Result<Vec<pdpb::Region>> {
+        let mut req = pd_request!(self.id, pdpb::BatchScanRegionsRequest);
+        req.ranges = vec![range];
+        req.limit = limit;
+        let response = req.send(&mut self.client, timeout).await?;
+        Ok(response.regions)
     }
 
     pub async fn get_store(
@@ -401,6 +418,17 @@ impl PdMessage for pdpb::GetRegionByIdRequest {
 }
 
 #[async_trait]
+impl PdMessage for pdpb::BatchScanRegionsRequest {
+    type Client = pdpb::pd_client::PdClient<Channel>;
+    type Response = pdpb::BatchScanRegionsResponse;
+    const METHOD: &'static str = "/pdpb.PD/BatchScanRegions";
+
+    async fn rpc(req: Request<Self>, client: &mut Self::Client) -> GrpcResult<Self::Response> {
+        Ok(client.batch_scan_regions(req).await?.into_inner())
+    }
+}
+
+#[async_trait]
 impl PdMessage for pdpb::GetStoreRequest {
     type Client = pdpb::pd_client::PdClient<Channel>;
     type Response = pdpb::GetStoreResponse;
@@ -455,6 +483,12 @@ impl PdResponse for pdpb::GetStoreResponse {
 }
 
 impl PdResponse for pdpb::GetRegionResponse {
+    fn header(&self) -> &pdpb::ResponseHeader {
+        self.header.as_ref().unwrap()
+    }
+}
+
+impl PdResponse for pdpb::BatchScanRegionsResponse {
     fn header(&self) -> &pdpb::ResponseHeader {
         self.header.as_ref().unwrap()
     }
