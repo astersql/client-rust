@@ -1,3 +1,4 @@
+// Copyright 2026 AsterSQL.
 // Copyright 2019 TiKV Project Authors. Licensed under Apache-2.0.
 
 //! This module is the low-level mechanisms for getting timestamps from a PD
@@ -44,12 +45,23 @@ type TimestampRequest = oneshot::Sender<Timestamp>;
 /// The timestamp oracle (TSO) which provides monotonically increasing timestamps.
 #[derive(Clone)]
 pub(crate) struct TimestampOracle {
+    inner: Arc<TimestampOracleInner>,
+}
+
+struct TimestampOracleInner {
     /// The transmitter of a bounded channel which transports requests of getting a single
     /// timestamp to the TSO working thread. A bounded channel is used to prevent using
     /// too much memory unexpectedly.
     /// In the working thread, the `TimestampRequest`, which is actually a one channel sender,
     /// is used to send back the timestamp result.
     request_tx: mpsc::Sender<TimestampRequest>,
+    task: tokio::task::AbortHandle,
+}
+
+impl Drop for TimestampOracleInner {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 
 impl TimestampOracle {
@@ -57,16 +69,18 @@ impl TimestampOracle {
         let pd_client = pd_client.clone();
         let (request_tx, request_rx) = mpsc::channel(MAX_BATCH_SIZE);
 
-        // Start a background thread to handle TSO requests and responses
-        tokio::spawn(run_tso(cluster_id, pd_client, request_rx));
-
-        Ok(TimestampOracle { request_tx })
+        // Keep the TSO stream scoped to the clients that use it.
+        let task = tokio::spawn(run_tso(cluster_id, pd_client, request_rx)).abort_handle();
+        Ok(TimestampOracle {
+            inner: Arc::new(TimestampOracleInner { request_tx, task }),
+        })
     }
 
     pub(crate) async fn get_timestamp(self) -> Result<Timestamp> {
         debug!("getting current timestamp");
         let (request, response) = oneshot::channel();
-        self.request_tx
+        self.inner
+            .request_tx
             .send(request)
             .await
             .map_err(|_| internal_err!("TimestampRequest channel is closed"))?;

@@ -307,6 +307,15 @@ impl PdRpcClient<TikvConnect, Cluster> {
         .await?;
         if let Some(name) = config.keyspace.as_deref() {
             let keyspace = client.load_keyspace(name).await?;
+            if keyspace.state != keyspacepb::KeyspaceState::Enabled as i32 {
+                let state = keyspacepb::KeyspaceState::try_from(keyspace.state)
+                    .map(|state| state.as_str_name().to_owned())
+                    .unwrap_or_else(|_| keyspace.state.to_string());
+                return Err(crate::Error::StringError(format!(
+                    "keyspace {:?} is not enabled (state={state})",
+                    keyspace.name
+                )));
+            }
             client.kv_connect.keyspace_id = Some(keyspace.id);
         }
         Ok(client)
